@@ -1,0 +1,1015 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <title>V380NVR - Recordings</title>
+  <link rel="icon" type="image/svg+xml" href="/Lens3Camera.svg">
+  <script>
+    let MediabunnyModule = null;
+    async function loadMediabunny() {
+      if (!MediabunnyModule) {
+        MediabunnyModule = await import('./mediabunny.min.mjs');
+      }
+      return MediabunnyModule;
+    }
+  </script>
+  <style>
+    body {
+      margin: 0;
+      font-family: system-ui;
+      background: #0b0e13;
+      color: #e6edf3
+    }
+
+    header {
+      padding: .8rem 1rem;
+      background: #111827;
+      border-bottom: 1px solid #263244;
+      display: flex;
+      gap: 1rem;
+      align-items: center;
+      flex-wrap: wrap
+    }
+
+    main {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: .7rem;
+      padding: .7rem;
+      max-width: 1500px;
+      margin: 0 auto
+    }
+
+    .tile {
+      background: #111827;
+      border: 1px solid #263244;
+      border-radius: .6rem;
+      overflow: hidden
+    }
+
+    .tile-head {
+      padding: .4rem .7rem;
+      background: #0f172a;
+      font-size: .8rem;
+      color: #9fb0c3;
+      display: flex;
+      justify-content: space-between;
+      align-items: center
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      background: #000
+    }
+
+    .controls {
+      padding: .8rem;
+      display: flex;
+      flex-direction: column;
+      gap: .6rem
+    }
+
+    input,
+    select {
+      background: #0f172a;
+      color: #e6edf3;
+      border: 1px solid #334155;
+      padding: .4rem;
+      border-radius: .4rem
+    }
+
+    ul {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      max-height: 300px;
+      overflow: auto
+    }
+
+    li {
+      padding: .5rem;
+      border-bottom: 1px solid #263244;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: .5rem
+    }
+
+    button {
+      padding: .35rem .7rem;
+      border-radius: .4rem;
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: #e6edf3;
+      cursor: pointer
+    }
+
+    .file-name {
+      flex: 1;
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .file-controls {
+      display: flex;
+      align-items: center;
+      gap: .5rem;
+      flex-shrink: 0;
+      flex-direction: row-reverse;
+    }
+
+    .file-controls .file-seek {
+      min-width: 120px;
+      flex-shrink: 1;
+      display: none;
+    }
+
+    .file-controls .file-seek.show {
+      display: block;
+    }
+
+    .file-controls .file-time {
+      display: none;
+      font-size: .7rem;
+      color: #9fb0c3;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .file-controls .file-time.show {
+      display: block;
+    }
+
+    .file-controls button {
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <h1>Recordings</h1><span id="nowPlaying" style="color:#9fb0c3;font-size:.85rem;flex:1"></span><span id="time"
+      style="color:#9fb0c3;font-size:.8rem"></span><button id="globalMute" style="margin-left:.5rem"
+      title="Mute All">&#128263;&#128263;</button><a href="/" style="color:#38bdf8">Back to Live</a>
+  </header>
+  <main>
+    <section class="tile" data-tile="0">
+      <div class="tile-head"><span>Left Camera</span><span class="time" id="time0">0:00</span><span
+          class="actions"><button class="mute-btn" data-mute="0" data-mute-name="Left Camera"
+            title="Mute">&#128266;</button><button data-fs="0" title="Fullscreen">&#x2922;</button><button data-dl="0"
+            title="Download">&#x1F4E5;</button></span></div><canvas id="c0" width="1920" height="1080"></canvas>
+    </section>
+    <section class="tile" data-tile="1">
+      <div class="tile-head"><span>Right Camera</span><span class="time" id="time1">0:00</span><span
+          class="actions"><button class="mute-btn is-muted" data-mute="1" data-mute-name="Right Camera"
+            title="Mute">&#128266;</button><button data-fs="1" title="Fullscreen">&#x2922;</button><button data-dl="1"
+            title="Download">&#x1F4E5;</button></span></div><canvas id="c1" width="1920" height="1080"></canvas>
+    </section>
+    <section class="tile" data-tile="2">
+      <div class="tile-head"><span>Main Camera</span><span class="time" id="time2">0:00</span><span
+          class="actions"><button class="mute-btn is-muted" data-mute="2" data-mute-name="Main Camera"
+            title="Mute">&#128266;</button><button data-fs="2" title="Fullscreen">&#x2922;</button><button data-dl="2"
+            title="Download">&#x1F4E5;</button></span></div><canvas id="c2" width="1920" height="1080"></canvas>
+    </section>
+    <section class="tile">
+      <div class="tile-head"><span>Controls</span></div>
+      <div class="controls">
+        <label>Filter Date <input type="date" id="fDate"></label>
+        <label>Filter Time <input type="time" id="fTime"></label>
+        <label>Search <input type="text" id="search" placeholder="date or time"></label>
+        <button id="apply">Apply</button>
+        <ul id="list"></ul>
+      </div>
+    </section>
+  </main>
+  <script>
+    const canvases = [0, 1, 2].map(i => ({ c: document.getElementById('c' + i), ctx: document.getElementById('c' + i).getContext('2d', { alpha: false, desynchronized: true }) }));
+    let recs = [];
+
+    var tileMuted = [false, true, true];
+
+    function syncMuteButtons() {
+      document.querySelectorAll('[data-mute]').forEach(function (btn) {
+        var i = parseInt(btn.dataset.mute, 10);
+        var muted = tileMuted[i];
+        var name = btn.dataset.muteName || ('Tile ' + (i + 1));
+        btn.classList.toggle('is-muted', muted);
+        btn.setAttribute('aria-pressed', muted ? 'true' : 'false');
+        btn.setAttribute('aria-label', (muted ? 'Unmute ' : 'Mute ') + name + ' audio');
+        btn.title = muted ? 'Unmute audio' : 'Mute audio';
+        btn.innerHTML = muted ? '&#128263;' : '&#128266;';
+      });
+    }
+
+    document.querySelectorAll('[data-mute]').forEach(function (btn) {
+      btn.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        var i = parseInt(btn.dataset.mute, 10);
+        tileMuted[i] = !tileMuted[i];
+        syncMuteButtons();
+      });
+    });
+    syncMuteButtons();
+
+    async function load() {
+      const r = await fetch('/api/recordings');
+      const j = await r.json();
+      recs = j.recordings || [];
+      render();
+    }
+
+    function render() {
+      const d = document.getElementById('fDate').value;
+      const t = document.getElementById('fTime').value;
+      const q = document.getElementById('search').value.toLowerCase();
+      const ul = document.getElementById('list'); ul.innerHTML = '';
+      recs.filter(r => {
+        const dt = new Date(r.createdUtc);
+        const ds = dt.toISOString().slice(0, 10);
+        const ts = dt.toISOString().slice(11, 16);
+        if (d && ds !== d) return false;
+        if (t && ts !== t) return false;
+        if (q && !(ds.includes(q) || ts.includes(q))) return false;
+        return true;
+      }).forEach(r => {
+        const li = document.createElement('li');
+        const mkvUrl = r.url;
+        let displayName = r.name.replace(/^recording_20/, '').replace(/\.mkv$/, '');
+        li.innerHTML = `<span class="file-name">${displayName} (${(r.sizeBytes / 1024 / 1024).toFixed(1)}MB)</span><span class="file-controls"><button data-delete="${r.name}" title="Delete">&#x1F5D1;</button><button data-dlrec="${r.url}" title="Download">&#x1F4E5;</button><button data-play="${mkvUrl}" title="Play">&#9654;</button><input type="range" class="file-seek" min="0" max="100" value="0"><span class="file-time">0:00</span></span>`;
+        ul.appendChild(li);
+      });
+    }
+
+    document.getElementById('apply').onclick = render;
+    let currentPlayBtn = null;
+    let currentPlayUrl = null;
+    let hevcDecoder = null;
+    let frameQueue = [];
+    let audioCtx = null;
+    let isPlaying = false;
+    let abortCtrl = null;
+    let nextAudioTime = 0;
+
+    const ALAW = new Float32Array(256);
+    for (let i = 0; i < 256; i++) {
+      let v = i ^ 0x55, s = v & 0x80, e = (v & 0x70) >> 4, m = v & 0x0F, val = e ? ((m << 4) + 0x108) << (e - 1) : (m << 4) + 8;
+      ALAW[i] = (s ? -val : val) / 32768;
+    }
+
+    function readVint(view, offset, master = true) {
+      if (offset >= view.byteLength) return null;
+      const b0 = view.getUint8(offset);
+      if (!b0) return null;
+      let l = 1, k = 0x80;
+      while (l <= 8 && (b0 & k) === 0) {
+        l++; k >>= 1;
+      }
+      if (l > 8 || offset + l > view.byteLength) return null;
+      let val = master ? (b0 & ~k) : b0;
+      let unk = master && (val === (k - 1));
+      for (let i = 1; i < l; i++) {
+        const b = view.getUint8(offset + i);
+        val = val * 256 + b;
+        if (b !== 0xFF) unk = false;
+      }
+      return { value: unk ? -1 : val, length: l };
+    }
+
+    function hasHevcKey(data, nalsize = 4) {
+      if (data.byteLength < 6) return false;
+      if (data[0] === 0 && data[1] === 0 && (data[2] === 1 || (data[2] === 0 && data[3] === 1))) {
+        const s = data[2] === 1 ? 3 : 4;
+        const t = (data[s] >> 1) & 0x3F;
+        return t >= 16 && t <= 21;
+      }
+      let off = 0;
+      while (off + nalsize + 1 <= data.byteLength) {
+        let len = 0;
+        for (let i = 0; i < nalsize; i++) len = (len << 8) | data[off + i];
+        off += nalsize;
+        if (len <= 0 || off + len > data.byteLength) break;
+        const t = (data[off] >> 1) & 0x3F;
+        if (t >= 16 && t <= 21) return true;
+        off += len;
+      }
+      return false;
+    }
+
+    function extractHevcParamSets(annexBData) {
+      const vps = [];
+      const sps = [];
+      const pps = [];
+      let off = 0;
+
+      while (off + 4 <= annexBData.byteLength) {
+        if (annexBData[off] !== 0 || annexBData[off + 1] !== 0 || annexBData[off + 2] !== 1) {
+          off++;
+          continue;
+        }
+        off += 3;
+        if (off >= annexBData.byteLength) break;
+
+        const nalType = (annexBData[off] >> 1) & 0x3F;
+        const nalStart = off - 3;
+
+        let len = 0;
+        while (off + len < annexBData.byteLength && !(annexBData[off + len] === 0 && annexBData[off + len + 1] === 0 && annexBData[off + len + 2] === 1)) {
+          len++;
+        }
+
+        const nal = annexBData.subarray(nalStart, nalStart + 3 + len);
+
+        if (nalType === 32) vps.push(nal);
+        else if (nalType === 33) sps.push(nal);
+        else if (nalType === 34) pps.push(nal);
+
+        off += len;
+      }
+
+      if (vps.length === 0 || sps.length === 0 || pps.length === 0) {
+        console.warn('Missing parameter sets: VPS=' + vps.length + ', SPS=' + sps.length + ', PPS=' + pps.length);
+        return null;
+      }
+
+      let totalLen = 0;
+      vps.forEach(n => totalLen += n.length);
+      sps.forEach(n => totalLen += n.length);
+      pps.forEach(n => totalLen += n.length);
+
+      const result = new Uint8Array(totalLen);
+      let pos = 0;
+      [...vps, ...sps, ...pps].forEach(n => {
+        result.set(n, pos);
+        pos += n.length;
+      });
+
+      return result;
+    }
+
+    function toAnnexB(data, nalsize = 4, hdr = null) {
+      if (data.byteLength >= 4 && data[0] === 0 && data[1] === 0 && (data[2] === 1 || (data[2] === 0 && data[3] === 1))) return data;
+      let tot = hdr ? hdr.byteLength : 0, off = 0;
+      while (off + nalsize <= data.byteLength) {
+        let len = 0;
+        for (let i = 0; i < nalsize; i++) len = (len << 8) | data[off + i];
+        off += nalsize;
+        if (len <= 0 || off + len > data.byteLength) break;
+        tot += 4 + len;
+        off += len;
+      }
+      if (tot === (hdr ? hdr.byteLength : 0)) return data;
+      const out = new Uint8Array(tot);
+      let wp = 0;
+      if (hdr && hdr.byteLength) {
+        out.set(hdr, 0);
+        wp += hdr.byteLength;
+      }
+      off = 0;
+      while (off + nalsize <= data.byteLength) {
+        let len = 0;
+        for (let i = 0; i < nalsize; i++) len = (len << 8) | data[off + i];
+        off += nalsize;
+        if (len <= 0 || off + len > data.byteLength) break;
+        out.set([0, 0, 0, 1], wp);
+        wp += 4;
+        out.set(data.subarray(off, off + len), wp);
+        wp += len;
+        off += len;
+      }
+      return out;
+    }
+
+    function parseHvcc(payload) {
+      const v = new DataView(payload.buffer, payload.byteOffset, payload.byteLength);
+      if (v.byteLength < 23) return { headers: new Uint8Array(0), nalLenSize: 4, codec: '' };
+
+      const nalsize = (v.getUint8(21) & 3) + 1;
+      const arrays = v.getUint8(22);
+      let off = 23, h = [];
+      for (let i = 0; i < arrays && off + 3 <= v.byteLength; i++) {
+        const n = v.getUint16(off + 1);
+        off += 3;
+        for (let j = 0; j < n && off + 2 <= v.byteLength; j++) {
+          const l = v.getUint16(off);
+          off += 2;
+          if (off + l > v.byteLength) break;
+          h.push(0, 0, 0, 1);
+          for (let k = 0; k < l; k++) h.push(v.getUint8(off + k));
+          off += l;
+        }
+      }
+
+      const b1 = v.getUint8(0);
+      const profileSpace = ['', 'A', 'B', 'C'][(b1 >> 6) & 3];
+      const tierFlag = ((b1 >> 5) & 1) ? 'H' : 'L';
+      const profileIdc = b1 & 0x1f;
+
+      const compat = v.getUint32(2, false);
+      let compatHex = ((compat & 0xff) << 24 | ((compat >> 8) & 0xff) << 16 | ((compat >> 16) & 0xff) << 8 | (compat >>> 24)).toString(16).toUpperCase().padStart(8, '0');
+      compatHex = compatHex.replace(/0+$/, '');
+
+      const levelIdc = v.getUint8(12);
+
+      let constraintBytes = [];
+      for (let i = 6; i <= 11; i++) constraintBytes.push(v.getUint8(i));
+      while (constraintBytes.length > 0 && constraintBytes[constraintBytes.length - 1] === 0) constraintBytes.pop();
+      let constraintStr = '';
+      if (constraintBytes.length > 0) {
+        constraintStr = '.' + constraintBytes.map(b => b.toString(16).toUpperCase().padStart(2, '0')).join('.');
+      }
+
+      let codec = 'hvc1';
+      if (profileSpace) codec += profileSpace;
+      codec += '.' + profileIdc;
+      if (compatHex) codec += '.' + compatHex;
+      codec += tierFlag + levelIdc + constraintStr;
+
+      return { headers: new Uint8Array(h), nalLenSize: nalsize, codec: codec };
+    }
+
+    function stripLacing(raw, flags) {
+      const lace = (flags >> 1) & 3;
+      if (lace === 0 || raw.byteLength < 2) return raw;
+      const frames = raw[0] + 1;
+      let off = 1;
+      if (lace === 1) {
+        for (let i = 0; i < frames - 1; i++) {
+          while (off < raw.byteLength && raw[off] === 255) off++;
+          off++;
+        }
+      } else if (lace === 3) {
+        const v = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+        const first = readVint(v, off, true);
+        if (first) off += first.length;
+        for (let i = 1; i < frames - 1; i++) {
+          const d = readVint(v, off, true);
+          if (d) off += d.length;
+        }
+      }
+      return off < raw.byteLength ? raw.subarray(off) : raw;
+    }
+
+    async function initDecoder(dec, rawPriv) {
+      const codecs = ['hev1.1.6.L153.B0', 'hev1.1.6.L150.B0', 'hvc1.1.6.L153.B0', 'hev1.2.4.L153.B0'];
+      for (const c of codecs) {
+        const cfg = { codec: c, codedWidth: 1920, codedHeight: 3240, optimizeForLatency: true };
+        if (rawPriv && rawPriv.byteLength >= 23) cfg.description = rawPriv;
+        const sup = await VideoDecoder.isConfigSupported(cfg).catch(() => ({ supported: false }));
+        if (sup.supported) {
+          dec.configure(cfg);
+          return { ok: true, useDesc: !!cfg.description, codec: c };
+        }
+      }
+      const fb = { codec: 'hev1.1.6.L153.B0', codedWidth: 1920, codedHeight: 3240, optimizeForLatency: true };
+      dec.configure(fb);
+      return { ok: false, useDesc: false, codec: 'UNSUPPORTED' };
+    }
+
+    function playAlaw(bytes) {
+      if (tileMuted.every(m => m) || !bytes.byteLength || !audioCtx) return;
+      if (audioCtx.state === 'suspended' && !isPlaying) audioCtx.resume();
+      const b = audioCtx.createBuffer(1, bytes.byteLength, 8000);
+      const ch = b.getChannelData(0);
+      for (let i = 0; i < bytes.byteLength; i++) ch[i] = ALAW[bytes[i]];
+      const s = audioCtx.createBufferSource();
+      s.buffer = b;
+      s.connect(audioCtx.destination);
+      const now = audioCtx.currentTime;
+      if (nextAudioTime < now) nextAudioTime = now + 0.02;
+      s.start(nextAudioTime);
+      nextAudioTime += b.duration;
+    }
+
+    async function loadStream(url, startTime = 0) {
+      if (hevcDecoder) {
+        hevcDecoder.close();
+        hevcDecoder = null;
+      }
+      frameQueue = [];
+      if (abortCtrl) abortCtrl.abort();
+      abortCtrl = new AbortController();
+      const sig = abortCtrl.signal;
+
+      if (!('VideoDecoder' in window)) {
+        alert('WebCodecs not supported in this browser. Use Chrome 94+ or Edge 94+');
+        return;
+      }
+
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 8000 });
+      }
+      audioCtx.resume();
+      nextAudioTime = 0;
+
+      console.log('Loading MKV stream:', url, 'startTime:', startTime);
+
+      hevcDecoder = new VideoDecoder({
+        output: (frame) => {
+          if (isPlaying && hevcDecoder) frameQueue.push(frame);
+          else frame.close();
+        },
+        error: (e) => console.error('Decoder error:', e)
+      });
+
+      let cfg = false, useDesc = false;
+      let vTrk = null, aTrk = null, nalsize = 4, cHdr = new Uint8Array(0);
+      let gotKey = false, cTc = 0;
+      const CHUNK = 1048576;
+      const MASTERS = new Set([0x1A45DFA3, 0x18538067, 0x1654AE6B, 0xAE, 0x1F43B675, 0xA0]);
+      let fOff = 0, buf = new Uint8Array(0), cTrk = null, cTyp = null;
+      let fileSize = 0;
+
+      async function fetchRange(start, end) {
+        const resp = await fetch(url, { headers: { Range: `bytes=${start}-${end}` }, signal: sig });
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        return new Uint8Array(await resp.arrayBuffer());
+      }
+
+      const rangeResp = await fetch(url, { headers: { Range: 'bytes=0-0' }, signal: sig });
+      const cr = rangeResp.headers.get('content-range');
+      fileSize = cr ? parseInt(cr.split('/').pop(), 10) : parseInt(rangeResp.headers.get('content-length') || '0', 10);
+      console.log('File size:', fileSize);
+      streamDuration = fileSize / (2.5 * 1024 * 1024 / 8);
+
+      // If seeking, estimate byte offset from time (using average bitrate ~2.5 Mbps)
+      if (startTime > 0) {
+        const avgBitrate = 2.5 * 1024 * 1024 / 8; // bytes per second
+        const estimatedOffset = Math.floor(startTime * avgBitrate);
+        fOff = Math.max(0, Math.min(estimatedOffset, fileSize - 1));
+        console.log('Seeking to estimated byte offset:', fOff);
+      }
+
+      try {
+        while (fOff < fileSize && !sig.aborted && isPlaying) {
+          while ((frameQueue.length > 12 || hevcDecoder?.decodeQueueSize > 8) && !sig.aborted && isPlaying) {
+            await new Promise(r => setTimeout(r, 10));
+          }
+          if (!isPlaying || sig.aborted) break;
+          if (buf.byteLength < 524288 && fOff < fileSize) {
+            const end = Math.min(fOff + CHUNK - 1, fileSize - 1);
+            const nxt = await fetchRange(fOff, end);
+            if (sig.aborted || !isPlaying) break;
+            fOff += nxt.byteLength;
+            const m = new Uint8Array(buf.byteLength + nxt.byteLength);
+            m.set(buf, 0);
+            m.set(nxt, buf.byteLength);
+            buf = m;
+          }
+
+          const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+          let pos = 0;
+          while (pos < buf.byteLength - 12 && !sig.aborted && isPlaying) {
+            const id = readVint(view, pos, false);
+            if (!id) { pos++; continue; }
+            const sz = readVint(view, pos + id.length, true);
+            if (!sz) { pos++; continue; }
+            const hLen = id.length + sz.length;
+            const eId = id.value, eSz = sz.value;
+            if (MASTERS.has(eId) || eSz === -1) {
+              if (eId === 0xAE) { cTrk = null; cTyp = null; }
+              pos += hLen; continue;
+            }
+            if (eSz > 20971520) { pos++; continue; }
+            if (pos + hLen + eSz > buf.byteLength) break;
+            const pay = buf.subarray(pos + hLen, pos + hLen + eSz);
+
+            if (eId === 0xD7) {
+              let tn = 0;
+              for (let i = 0; i < pay.length; i++) tn = (tn << 8) | pay[i];
+              cTrk = tn;
+              if (cTyp === 1) vTrk = cTrk;
+              if (cTyp === 2) aTrk = cTrk;
+            } else if (eId === 0x83) {
+              cTyp = pay[0];
+              if (cTyp === 1 && cTrk !== null) vTrk = cTrk;
+              if (cTyp === 2 && cTrk !== null) aTrk = cTrk;
+            } else if (eId === 0x63A2 && cTyp === 1) {
+              const p = parseHvcc(pay);
+              cHdr = p.headers;
+              nalsize = p.nalLenSize;
+              if (!cfg) {
+                const res = await initDecoder(hevcDecoder, pay);
+                cfg = true;
+                useDesc = res.useDesc;
+              }
+            } else if (eId === 0xE7) {
+              let tc = 0;
+              for (let i = 0; i < pay.length; i++) tc = tc * 256 + pay[i];
+              cTc = tc;
+            } else if (eId === 0xA3 || eId === 0xA1) {
+              if (!cfg) {
+                const res = await initDecoder(hevcDecoder, null);
+                cfg = true;
+                useDesc = false;
+              }
+              const tv = readVint(new DataView(pay.buffer, pay.byteOffset, pay.byteLength), 0, true);
+              if (tv) {
+                if (vTrk === null && pay.byteLength > 2000) vTrk = tv.value;
+                else if (aTrk === null && tv.value !== vTrk) aTrk = tv.value;
+                const rTc = (pay[tv.length] << 8) | pay[tv.length + 1];
+                const flags = pay[tv.length + 2];
+                const raw = pay.subarray(tv.length + 3);
+                if (tv.value === vTrk) {
+                  const isKey = ((flags & 0x80) !== 0) || hasHevcKey(raw, nalsize);
+                  const cd = useDesc ? raw : toAnnexB(raw, nalsize, isKey ? cHdr : null);
+                  if (isKey) gotKey = true;
+                  if (gotKey && cd.byteLength && isPlaying && hevcDecoder) {
+                    hevcDecoder.decode(new EncodedVideoChunk({
+                      type: isKey ? 'key' : 'delta',
+                      timestamp: (cTc + rTc) * 1000,
+                      data: cd
+                    }));
+                  }
+                } else if (tv.value === aTrk) {
+                  playAlaw(stripLacing(raw, flags));
+                }
+              }
+            }
+            pos += hLen + eSz;
+          }
+          if (!isPlaying || sig.aborted) break;
+          buf = buf.subarray(pos);
+          await new Promise(r => setTimeout(r, 0));
+        }
+      } catch (e) {
+        if (e.name !== 'AbortError') console.error('Stream error:', e);
+      }
+    }
+
+    let lastDraw = 0;
+    function drawLoop(now) {
+      if (!isPlaying || !frameQueue.length) {
+        requestAnimationFrame(drawLoop);
+        return;
+      }
+      if (now - lastDraw >= 40) {
+        const f = frameQueue.shift();
+        const sh = Math.floor(f.displayHeight / 3);
+        for (let i = 0; i < 3; i++) {
+          canvases[i].ctx.drawImage(f, 0, i * sh, f.displayWidth, sh, 0, 0, 1920, 1080);
+        }
+        f.close();
+        lastDraw = now;
+      } else if (frameQueue.length > 30) {
+        // Prevent frame buildup: close excess frames
+        const excess = frameQueue.splice(0, frameQueue.length - 30);
+        excess.forEach(f => f.close());
+      }
+      requestAnimationFrame(drawLoop);
+    }
+    requestAnimationFrame(drawLoop);
+
+    function seekStream(targetTime) {
+      if (!isPlaying || !currentPlayBtn) return;
+      if (hevcDecoder) {
+        hevcDecoder.close();
+        hevcDecoder = null;
+      }
+      if (abortCtrl) abortCtrl.abort();
+      frameQueue.forEach(f => f.close());
+      frameQueue = [];
+      const url = currentPlayBtn.dataset.play;
+      streamStartTime = Date.now() - targetTime * 1000;
+      loadStream(url, targetTime);
+    }
+
+    document.addEventListener('click', e => {
+      if (e.target.dataset.play) {
+        const url = e.target.dataset.play;
+        const li = e.target.closest('li');
+        const ppBtn = li.querySelector('[data-play]');
+        const seekEl = li.querySelector('.file-seek');
+        const timeEl = li.querySelector('.file-time');
+
+        if (currentPlayBtn === e.target && isPlaying) {
+          if (hevcDecoder) {
+            hevcDecoder.close();
+            hevcDecoder = null;
+          }
+          if (abortCtrl) abortCtrl.abort();
+          frameQueue.forEach(f => f.close());
+          frameQueue = [];
+          isPlaying = false;
+          currentPlayBtn = null;
+          currentPlayUrl = null;
+          ppBtn.textContent = '\u25B6';
+          ppBtn.title = 'Play';
+          seekEl.classList.remove('show');
+          timeEl.classList.remove('show');
+          seekEl.value = 0;
+          timeEl.textContent = '0:00';
+          streamStartTime = 0;
+        } else {
+          if (hevcDecoder) {
+            hevcDecoder.close();
+            hevcDecoder = null;
+          }
+          if (abortCtrl) abortCtrl.abort();
+          frameQueue.forEach(f => f.close());
+          frameQueue = [];
+          loadStream(url, 0);
+          if (currentPlayBtn) {
+            const oldLi = currentPlayBtn.closest('li');
+            if (oldLi) {
+              oldLi.querySelector('[data-play]').textContent = '\u25B6';
+              oldLi.querySelector('[data-play]').title = 'Play';
+              oldLi.querySelector('.file-seek').classList.remove('show');
+              oldLi.querySelector('.file-time').classList.remove('show');
+            }
+          }
+          currentPlayBtn = e.target;
+          currentPlayUrl = url;
+          ppBtn.textContent = '\u23F8';
+          ppBtn.title = 'Pause';
+          seekEl.classList.add('show');
+          timeEl.classList.add('show');
+          const rec = recs.find(r => r.url === url);
+          if (rec) {
+            const dt = new Date(rec.createdUtc);
+            document.getElementById('nowPlaying').textContent = rec.name + ' — ' + dt.toLocaleString();
+          }
+          isPlaying = true;
+          streamStartTime = Date.now();
+          requestAnimationFrame(() => updateProgress(li));
+        }
+      }
+      if (e.target.dataset.dlrec) {
+        const a = document.createElement('a'); a.href = e.target.dataset.dlrec; a.download = ''; a.click();
+      }
+      if (e.target.dataset.delete) {
+        const fileName = e.target.dataset.delete;
+        if (confirm(`Delete "${fileName}"?`)) {
+          fetch(`/api/recordings/delete/${encodeURIComponent(fileName)}`, { method: 'DELETE' })
+            .then(r => r.json())
+            .then(data => {
+              if (data.success) {
+                load();
+              } else {
+                alert('Delete failed: ' + (data.error || 'Unknown error'));
+              }
+            })
+            .catch(() => alert('Delete request failed'));
+        }
+      }
+    });
+
+    let streamStartTime = 0;
+    let streamDuration = 0;
+
+    function updateProgress(activeLi) {
+      if (!isPlaying || !streamStartTime || !activeLi) return;
+      const elapsed = (Date.now() - streamStartTime) / 1000;
+      const mins = Math.floor(elapsed / 60);
+      const secs = Math.floor(elapsed % 60);
+      const timeStr = `${mins}:${secs.toString().padStart(2, '0')}`;
+      activeLi.querySelector('.file-time').textContent = timeStr;
+      const pct = streamDuration > 0 ? Math.min(100, (elapsed / streamDuration) * 100) : 0;
+      activeLi.querySelector('.file-seek').value = pct;
+      requestAnimationFrame(() => updateProgress(activeLi));
+    }
+
+    function handleSeekInput(s) {
+      if (isPlaying && streamDuration > 0 && currentPlayBtn) {
+        const targetTime = (s.value / 100) * streamDuration;
+        seekStream(targetTime);
+      }
+    }
+
+    document.querySelectorAll('.file-seek').forEach(s => { s.oninput = () => handleSeekInput(s); });
+
+    // Tile fullscreen
+    document.querySelectorAll('[data-fs]').forEach(b => {
+      b.onclick = () => { const sec = b.closest('.tile'); if (document.fullscreenElement) document.exitFullscreen(); else sec.requestFullscreen(); }
+    });
+    function syncFsButtons() {
+      const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+      document.querySelectorAll('[data-fs]').forEach(b => {
+        const active = !!fsEl && fsEl === b.closest('.tile');
+        b.classList.toggle('is-active', active);
+        b.textContent = active ? 'Exit fullscreen' : 'Fullscreen';
+      });
+    }
+    document.addEventListener('fullscreenchange', syncFsButtons);
+    document.addEventListener('webkitfullscreenchange', syncFsButtons);
+    syncFsButtons();
+
+    // Tile download - captures the currently playing tile as WebM with audio
+    document.querySelectorAll('[data-dl]').forEach(b => {
+      b.onclick = () => {
+        const i = +b.dataset.dl;
+        const url = currentPlayUrl;
+        if (!url) {
+          alert('No recording currently playing. Play a recording first, then download.');
+          return;
+        }
+        downloadTileRecording(url, i);
+      };
+    });
+
+    async function downloadTileRecording(url, tileIndex) {
+      const btn = document.querySelector(`[data-dl="${tileIndex}"]`);
+      const originalText = btn.textContent;
+
+      try {
+        btn.textContent = 'Fetching...';
+        btn.disabled = true;
+
+        const response = await fetch(url);
+        if (!response.ok) throw new Error('Failed to fetch recording');
+
+        const blob = await response.blob();
+        const arrayBuffer = await blob.arrayBuffer();
+        const data = new Uint8Array(arrayBuffer);
+
+        btn.textContent = 'Processing...';
+
+        const mp4Blob = await extractTileToMp4(data, tileIndex);
+
+        if (!mp4Blob || mp4Blob.size === 0) {
+          alert('No video frames found for this tile');
+          return;
+        }
+
+        const downloadUrl = URL.createObjectURL(mp4Blob);
+        const a = document.createElement('a');
+        a.href = downloadUrl;
+        const baseName = url.split('/').pop().replace('.mkv', '');
+        const camNameBtn = document.querySelector(`[data-mute="${tileIndex}"]`);
+        const camName = camNameBtn ? camNameBtn.dataset.muteName.replace(/\s+/g, '-') : `Tile-${tileIndex + 1}`;
+        const fileName = `${baseName}+${camName}.mp4`;
+        a.download = fileName;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(downloadUrl), 10000);
+
+      } catch (err) {
+        console.error('Download failed:', err);
+        alert('Download failed: ' + err.message);
+      } finally {
+        btn.textContent = originalText;
+        btn.disabled = false;
+      }
+    }
+
+    async function loadMediabunny() {
+      if (!window.MediabunnyModule) {
+        window.MediabunnyModule = await import('./mediabunny.min.mjs');
+      }
+      return window.MediabunnyModule;
+    }
+
+    async function extractTileToMp4(mkvData, tileIndex) {
+      const idx = Number.parseInt(tileIndex, 10);
+      if (!Number.isInteger(idx) || idx < 0 || idx > 2) {
+        throw new Error(`Invalid tileIndex: ${tileIndex}`);
+      }
+
+      const Mediabunny = await loadMediabunny();
+      
+      const {
+        Input,
+        Output,
+        MATROSKA,
+        BlobSource,
+        BufferTarget,
+        Mp4OutputFormat,
+        VideoSampleSink,
+        CanvasSource,
+        EncodedPacketSink,
+        AudioBufferSource,
+        QUALITY_HIGH
+      } = Mediabunny;
+
+      const blob = mkvData instanceof Blob
+        ? mkvData
+        : new Blob([mkvData], { type: 'video/x-matroska' });
+
+      const input = new Input({
+        source: new BlobSource(blob),
+        formats: [MATROSKA]
+      });
+
+      try {
+        const videoTrack = await input.getPrimaryVideoTrack();
+        if (!videoTrack) throw new Error('No video track found in MKV');
+        const audioTrack = await input.getPrimaryAudioTrack();
+
+        const output = new Output({
+          format: new Mp4OutputFormat(),
+          target: new BufferTarget()
+        });
+
+        const cropCanvas = document.createElement('canvas');
+        cropCanvas.width = 1920;
+        cropCanvas.height = 1080;
+        const cropCtx = cropCanvas.getContext('2d', { willReadFrequently: true });
+
+        const videoSource = new CanvasSource(cropCanvas, {
+          codec: 'avc',
+          bitrate: QUALITY_HIGH
+        });
+        output.addVideoTrack(videoSource);
+
+        // Decode raw MKV audio packets via ALAW table into AudioBuffer
+        let audioBuffer = null;
+        let audioSource = null;
+
+        if (audioTrack) {
+          const aSink = new EncodedPacketSink(audioTrack);
+          const pcmChunks = [];
+          let totalSamples = 0;
+
+          for await (const pkt of aSink.packets()) {
+            const bytes = pkt.data;
+            if (bytes && bytes.length > 0 && typeof ALAW !== 'undefined') {
+              const f32 = new Float32Array(bytes.length);
+              for (let i = 0; i < bytes.length; i++) {
+                f32[i] = ALAW[bytes[i]];
+              }
+              pcmChunks.push(f32);
+              totalSamples += f32.length;
+            }
+          }
+
+          if (totalSamples > 0) {
+            const sr = audioTrack.sampleRate || 8000;
+            const offCtx = new OfflineAudioContext(1, totalSamples, sr);
+            audioBuffer = offCtx.createBuffer(1, totalSamples, sr);
+            const chData = audioBuffer.getChannelData(0);
+            let offset = 0;
+            for (const chunk of pcmChunks) {
+              chData.set(chunk, offset);
+              offset += chunk.length;
+            }
+
+            audioSource = new AudioBufferSource({
+              codec: 'opus',
+              bitrate: 64000
+            });
+            output.addAudioTrack(audioSource);
+          }
+        }
+
+        await output.start();
+
+        const vSink = new VideoSampleSink(videoTrack);
+
+        const videoTask = (async () => {
+          let frameCount = 0;
+          for await (const sample of vSink.samples()) {
+            try {
+              sample.draw(cropCtx, 0, idx * 1080, 1920, 1080, 0, 0, 1920, 1080);
+              await videoSource.add(sample.timestamp, sample.duration);
+              frameCount++;
+            } finally {
+              sample.close();
+            }
+          }
+          videoSource.close();
+        })();
+
+        const audioTask = audioSource && audioBuffer
+          ? (async () => {
+            await audioSource.add(audioBuffer);
+            audioSource.close();
+          })()
+          : Promise.resolve();
+
+        await Promise.all([videoTask, audioTask]);
+        await output.finalize();
+        
+        // Allow encoder to flush remaining frames before GC
+        await new Promise(r => setTimeout(r, 100));
+        
+        // Explicit cleanup
+        cropCanvas.width = 1;
+        cropCanvas.height = 1;
+        if (audioBuffer) {
+          audioBuffer.close?.();
+        }
+        
+        const arrayBuffer = output.target.buffer;
+        return new Blob([arrayBuffer], { type: 'video/mp4' });
+      } finally {
+        input.dispose();
+      }
+    }
+
+
+    // Global mute all tiles
+    document.getElementById('globalMute').addEventListener('click', function () {
+      const allMuted = tileMuted.every(m => m);
+      tileMuted = tileMuted.map(() => !allMuted);
+      syncMuteButtons();
+      this.innerHTML = allMuted ? '&#128266;&#128266;' : '&#128263;&#128263;';
+    });
+
+    load();
+  </script>
+</body>
+
+</html>

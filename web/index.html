@@ -1,0 +1,901 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>V380NVR &mdash; Live</title>
+  <link rel="icon" type="image/svg+xml" href="/Lens3Camera.svg">
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: #0b0e13;
+      color: #e6edf3;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .75rem;
+      align-items: center;
+      padding: .8rem 1rem;
+      background: #111827;
+      border-bottom: 1px solid #263244;
+    }
+
+    header h1 {
+      font-size: 1rem;
+      margin: 0;
+      font-weight: 600;
+    }
+
+    .status {
+      font-size: .85rem;
+      color: #9fb0c3;
+    }
+
+    .dot {
+      display: inline-block;
+      width: .6rem;
+      height: .6rem;
+      border-radius: 50%;
+      background: #94a3b8;
+      vertical-align: middle;
+      margin-right: .35rem;
+    }
+
+    .dot.live {
+      background: #22c55e;
+    }
+
+    .dot.error {
+      background: #ef4444;
+    }
+
+    .dot.waiting {
+      background: #eab308;
+    }
+
+    button,
+    a.btn {
+      font-size: .85rem;
+      padding: .45rem .8rem;
+      border-radius: .4rem;
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: #e6edf3;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-block;
+    }
+
+    button:hover,
+    a.btn:hover {
+      background: #334155;
+    }
+
+    /* Service status indicators */
+    .service-status {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .5rem;
+      align-items: center;
+      margin-left: auto;
+    }
+
+    .service-item {
+      display: flex;
+      align-items: center;
+      gap: .3rem;
+      font-size: .75rem;
+      color: #9fb0c3;
+    }
+
+    .service-dot {
+      width: .5rem;
+      height: .5rem;
+      border-radius: 50%;
+      background: #64748b;
+    }
+
+    .service-dot.running {
+      background: #22c55e;
+    }
+
+    .service-dot.starting {
+      background: #eab308;
+    }
+
+    .service-dot.stopped {
+      background: #ef4444;
+    }
+
+    .service-dot.not-configured {
+      background: #64748b;
+    }
+
+    /* 2x2 layout: Tiles 1-3 = Camera 1/2/3 live, Tile 4 = controls (no video) */
+    main {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: .7rem;
+      padding: .7rem;
+      max-width: 1500px;
+      margin: 0 auto;
+    }
+
+    .tile {
+      background: #111827;
+      border: 1px solid #263244;
+      border-radius: .6rem;
+      overflow: hidden;
+      min-width: 0;
+    }
+
+    .tile.zoom {
+      grid-column: span 2;
+      outline: 2px solid #38bdf8;
+    }
+
+    .tile-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: .5rem;
+      padding: .4rem .7rem;
+      font-size: .8rem;
+      color: #9fb0c3;
+      background: #0f172a;
+    }
+
+    .tile-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: .5rem;
+      min-width: 0;
+    }
+
+    .fs-btn,
+    .mute-btn {
+      padding: .25rem .55rem;
+      font-size: .75rem;
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+
+    .fs-btn.is-active {
+      background: #075985;
+      border-color: #38bdf8;
+      color: #fff;
+    }
+
+    .mute-btn.is-muted {
+      background: #3a2020;
+      border-color: #7f3535;
+      color: #f3c1c1;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      background: #000;
+      cursor: zoom-in;
+    }
+
+    /* Full screen (per-tile button / double-click: tile fills the viewport */
+    .tile:fullscreen,
+    .tile:-webkit-full-screen {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      border-radius: 0;
+      outline: none;
+      background: #000;
+    }
+
+    .tile:fullscreen .tile-head,
+    .tile:-webkit-full-screen .tile-head {
+      flex: none;
+    }
+
+    .tile:fullscreen canvas,
+    .tile:-webkit-full-screen canvas {
+      flex: 1 1 auto;
+      min-height: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    .controls {
+      display: flex;
+      flex-direction: column;
+      gap: .6rem;
+      padding: .8rem;
+      height: 100%;
+      box-sizing: border-box;
+    }
+
+    .controls .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .5rem;
+    }
+
+    .controls .group-label {
+      font-size: .72rem;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      color: #7d8ea3;
+      margin-top: .2rem;
+    }
+
+    .controls .status-box {
+      font-size: .85rem;
+      color: #9fb0c3;
+      background: #0f172a;
+      border: 1px solid #263244;
+      border-radius: .4rem;
+      padding: .5rem .7rem;
+    }
+
+    .controls .spacer {
+      flex: 1;
+    }
+
+    .controls .service-panel {
+      font-size: .75rem;
+      color: #9fb0c3;
+      background: #0f172a;
+      border: 1px solid #263244;
+      border-radius: .4rem;
+      padding: .5rem .7rem;
+    }
+
+    .controls .service-panel .service-row {
+      display: flex;
+      align-items: center;
+      gap: .5rem;
+      margin: .25rem 0;
+    }
+
+    footer {
+      padding: .2rem 1rem 1.2rem;
+      font-size: .8rem;
+      color: #7d8ea3;
+      text-align: center;
+    }
+
+    footer a {
+      color: #38bdf8;
+    }
+
+    @media (max-width:760px) {
+      main {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .tile.zoom {
+        grid-column: span 1;
+      }
+
+      .controls-tile {
+        order: -1;
+      }
+
+      .fs-text,
+      .mute-text {
+        display: none;
+      }
+
+      .service-status {
+        width: 100%;
+        margin-left: 0;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <h1>V380NVR-Recorder &mdash; Live</h1>
+    <span class="status"><span id="dot" class="dot waiting"></span><span id="status">WebRTC — Click to
+        Play</span></span>
+    <span class="status" id="dims"></span>
+    <div class="service-status" id="headerServiceStatus"></div>
+  </header>
+
+  <main>
+    <!-- Tile 1: Camera 1 -->
+    <section class="tile" data-tile="0">
+      <div class="tile-head"><span>Camera 1</span><span class="tile-actions"><span class="tc"></span><button
+            type="button" class="mute-btn is-muted" data-mute="0" data-mute-name="Camera 1" aria-pressed="true"
+            aria-label="Unmute Camera 1 audio" title="Unmute audio"><span class="mute-icon">&#128263;</span><span
+              class="mute-text"> Muted</span></button><button type="button" class="fs-btn" data-fullscreen
+            data-fs-name="Camera 1" aria-label="View Camera 1 in full screen" aria-pressed="false"
+            title="Full screen">&#10530;<span class="fs-text"> Fullscreen</span></button></span></div>
+      <canvas id="tile0" width="960" height="540"></canvas>
+    </section>
+
+    <!-- Tile 2: Camera 2 -->
+    <section class="tile" data-tile="1">
+      <div class="tile-head"><span>Camera 2</span><span class="tile-actions"><span class="tc"></span><button
+            type="button" class="mute-btn is-muted" data-mute="1" data-mute-name="Camera 2" aria-pressed="true"
+            aria-label="Unmute Camera 2 audio" title="Unmute audio"><span class="mute-icon">&#128263;</span><span
+              class="mute-text"> Muted</span></button><button type="button" class="fs-btn" data-fullscreen
+            data-fs-name="Camera 2" aria-label="View Camera 2 in full screen" aria-pressed="false"
+            title="Full screen">&#10530;<span class="fs-text"> Fullscreen</span></button></span></div>
+      <canvas id="tile1" width="960" height="540"></canvas>
+    </section>
+
+    <!-- Tile 3: Camera 3 -->
+    <section class="tile" data-tile="2">
+      <div class="tile-head"><span>Camera 3</span><span class="tile-actions"><span class="tc"></span><button
+            type="button" class="mute-btn is-muted" data-mute="2" data-mute-name="Camera 3" aria-pressed="true"
+            aria-label="Unmute Camera 3 audio" title="Unmute audio"><span class="mute-icon">&#128263;</span><span
+              class="mute-text"> Muted</span></button><button type="button" class="fs-btn" data-fullscreen
+            data-fs-name="Camera 3" aria-label="View Camera 3 in full screen" aria-pressed="false"
+            title="Full screen">&#10530;<span class="fs-text"> Fullscreen</span></button></span></div>
+      <canvas id="tile2" width="960" height="540"></canvas>
+    </section>
+
+    <!-- Tile 4: controls only -->
+    <section class="tile controls-tile" data-tile="controls">
+      <div class="tile-head"><span>Controls</span></div>
+      <div class="controls">
+        <div class="status-box">
+          <span id="dot2" class="dot waiting"></span><span id="status2">WebRTC — Click to Play</span>
+          &middot; <span id="dims2"></span>
+        </div>
+
+        <div class="group-label">Stream</div>
+        <div class="row">
+          <button id="playBtn" type="button">Play</button>
+          <button id="recordBtn" type="button">Record</button>
+          <button id="reloadBtn" type="button">Reload stream</button>
+        </div>
+
+        <div class="group-label">Snapshot (downloads PNG from the tile)</div>
+        <div class="row">
+          <button type="button" class="snapBtn" data-snap="0">Camera 1</button>
+          <button type="button" class="snapBtn" data-snap="1">Camera 2</button>
+          <button type="button" class="snapBtn" data-snap="2">Camera 3</button>
+          <button type="button" id="snapAllBtn">All cameras</button>
+        </div>
+
+        <div class="group-label">Links</div>
+        <div class="row">
+          <button class="btn" type="button" id="openWebRTCBtn">WebRTC Live</button>
+          <button class="btn" type="button" id="recordingsBtn">Recordings</button>
+          <a class="btn" href="/api/status">Status JSON</a>
+          <a class="btn" href="/config">Config</a>
+        </div>
+
+        <div class="group-label">Services</div>
+        <div class="service-panel" id="servicePanel"></div>
+
+        <div class="spacer"></div>
+        <div class="status">Click a camera tile to enlarge it; click again to restore the 2&times;2 grid. Use the
+          &#10530; Fullscreen button on a camera tile (or double-click its video) for full screen; Esc exits. Use each
+          tile&rsquo;s speaker button to mute/unmute its audio (Camera 1 on by default, Cameras 2&ndash;3 muted; all
+          tiles share the single audio track, so sound plays while at least one tile is unmuted &mdash; click anywhere
+          once if the browser blocks autoplay sound).</div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    Tiles 1&ndash;3: Camera 1 / 2 / 3 live &middot; Tile 4: controls &middot;
+    Source: WebRTC Direct &middot; Stream: "live"
+  </footer>
+
+  <!-- Hidden 1920x3240 Source Video for MSE stream -->
+  <video id="sourceVideo" playsinline muted style="display:none;"></video>
+
+  <script>
+    (function () {
+      // ========================
+      // go2rtc WebRTC Stream Logic
+      // ========================
+      const video = document.getElementById('sourceVideo');
+
+      // ========================
+      // UI: Tiles & Controls (from Notworking project)
+      // ========================
+      var tiles = [0, 1, 2].map(function (i) {
+        var canvas = document.getElementById('tile' + i);
+        return {
+          canvas: canvas,
+          ctx: canvas.getContext('2d'),
+          tc: document.querySelector('[data-tile="' + i + '"] .tc')
+        };
+      });
+
+      // --- Per-tile mute ---
+      var tileMuted = [true, true, true];
+      var soundBlockedByBrowser = false;
+
+      function anyTileUnmuted() {
+        return tileMuted.some(function (m) { return !m; });
+      }
+
+      function syncMuteButtons() {
+        document.querySelectorAll('[data-mute]').forEach(function (btn) {
+          var i = parseInt(btn.dataset.mute, 10);
+          var muted = tileMuted[i];
+          var name = btn.dataset.muteName || ('Camera ' + (i + 1));
+          btn.classList.toggle('is-muted', muted);
+          btn.setAttribute('aria-pressed', muted ? 'true' : 'false');
+          btn.setAttribute('aria-label', (muted ? 'Unmute ' : 'Mute ') + name + ' audio');
+          btn.title = muted ? 'Unmute audio' : 'Mute audio';
+          var icon = btn.querySelector('.mute-icon');
+          if (icon) icon.innerHTML = muted ? '&#128263;' : '&#128266;';
+          var label = btn.querySelector('.mute-text');
+          if (label) label.textContent = muted ? ' Muted' : ' Sound on';
+        });
+      }
+
+      function applyAudioState() {
+        if (video) {
+          video.muted = !anyTileUnmuted();
+        }
+        syncMuteButtons();
+      }
+
+      function enableSoundOnGesture() {
+        if (!anyTileUnmuted()) return;
+        soundBlockedByBrowser = false;
+      }
+      document.addEventListener('pointerdown', enableSoundOnGesture);
+      document.addEventListener('keydown', enableSoundOnGesture);
+
+      document.querySelectorAll('[data-mute]').forEach(function (btn) {
+        btn.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          var i = parseInt(btn.dataset.mute, 10);
+          tileMuted[i] = !tileMuted[i];
+          soundBlockedByBrowser = false;
+          applyAudioState();
+        });
+      });
+      syncMuteButtons();
+
+      function setStatus(cls, text) {
+        var dotEls = [document.getElementById('dot'), document.getElementById('dot2')];
+        var statusEls = [document.getElementById('status'), document.getElementById('status2')];
+        dotEls.forEach(function (d) { if (d) d.className = 'dot ' + cls; });
+        statusEls.forEach(function (s) { if (s) s.textContent = text; });
+        var playBtn = document.getElementById('playBtn');
+        if (playBtn) {
+          if (cls === 'live') playBtn.textContent = 'Pause';
+          else if (cls === 'waiting' && text.indexOf('paused') !== -1) playBtn.textContent = 'Play';
+          else if (cls === 'waiting') playBtn.textContent = 'Play';
+        }
+      }
+
+      function setDims(text) {
+        var dimsEls = [document.getElementById('dims'), document.getElementById('dims2')];
+        dimsEls.forEach(function (d) { if (d) d.textContent = text; });
+      }
+
+      function drawTiles(frame) {
+        if (!frame) return;
+        var tileH = frame.displayHeight / 3;
+        var now = new Date().toLocaleTimeString();
+        for (var i = 0; i < 3; i++) {
+          var t = tiles[i];
+          var srcY = Math.round(i * tileH);
+          var srcH = Math.max(1, Math.round(tileH));
+          try {
+            t.ctx.drawImage(frame, 0, srcY, frame.displayWidth, srcH, 0, 0, t.canvas.width, t.canvas.height);
+          } catch (e) { }
+          if (t.tc) t.tc.textContent = now;
+        }
+        setDims(frame.displayWidth + 'x' + frame.displayHeight);
+        frame.close();
+      }
+
+      function saveSnapshot(i) {
+        try {
+          var a = document.createElement('a');
+          a.download = 'camera' + (i + 1) + '-' + new Date().toISOString().replace(/[:.]/g, '-') + '.png';
+          a.href = tiles[i].canvas.toDataURL('image/png');
+          a.click();
+        } catch (e) {
+          setStatus('error', 'snapshot failed in this browser');
+        }
+      }
+
+      // --- Tile click to zoom ---
+      document.querySelectorAll('.tile canvas').forEach(function (c) {
+        c.addEventListener('click', function () { c.closest('.tile').classList.toggle('zoom'); });
+      });
+
+      // --- Full screen ---
+      function fullscreenElement() {
+        return document.fullscreenElement || document.webkitFullscreenElement || null;
+      }
+
+      function toggleFullscreen(tile) {
+        if (!tile) return;
+        try {
+          if (fullscreenElement() === tile) {
+            var exitResult = document.exitFullscreen ? document.exitFullscreen()
+              : (document.webkitExitFullscreen ? document.webkitExitFullscreen() : null);
+            if (exitResult && exitResult.catch) exitResult.catch(function () { });
+          } else {
+            var requestResult = tile.requestFullscreen ? tile.requestFullscreen()
+              : (tile.webkitRequestFullscreen ? tile.webkitRequestFullscreen() : null);
+            if (requestResult && requestResult.catch) {
+              requestResult.catch(function () { setStatus('error', 'full screen not allowed in this browser'); });
+            } else if (!requestResult && !tile.requestFullscreen && !tile.webkitRequestFullscreen) {
+              setStatus('error', 'full screen not supported in this browser');
+              tile.classList.add('zoom');
+            }
+          }
+        } catch (e) {
+          setStatus('error', 'full screen not allowed in this browser');
+        }
+      }
+
+      function syncFullscreenButtons() {
+        var fsEl = fullscreenElement();
+        document.querySelectorAll('[data-fullscreen]').forEach(function (btn) {
+          var active = !!fsEl && fsEl === btn.closest('.tile');
+          btn.classList.toggle('is-active', active);
+          btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+          btn.setAttribute('aria-label', (active ? 'Exit full screen (' : 'View in full screen (') + (btn.dataset.fsName || 'tile') + ')');
+          btn.title = active ? 'Exit full screen (Esc)' : 'Full screen';
+          var label = btn.querySelector('.fs-text');
+          if (label) label.textContent = active ? ' Exit fullscreen' : ' Fullscreen';
+        });
+      }
+
+      document.querySelectorAll('[data-fullscreen]').forEach(function (btn) {
+        btn.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          toggleFullscreen(btn.closest('.tile'));
+        });
+      });
+      document.querySelectorAll('.tile canvas').forEach(function (c) {
+        c.addEventListener('dblclick', function () { toggleFullscreen(c.closest('.tile')); });
+      });
+      document.addEventListener('fullscreenchange', syncFullscreenButtons);
+      document.addEventListener('webkitfullscreenchange', syncFullscreenButtons);
+      syncFullscreenButtons();
+
+      // ========================
+      // WebRTC Direct Signaling (replaces MSE WebSocket)
+      // ========================
+      var pc = null;
+      var webrtcActive = false;
+
+      function startWebRTC(retryCount) {
+        if (retryCount === undefined) retryCount = 0;
+        const maxRetries = 15;
+        const retryDelayMs = 1000;
+
+        setStatus('waiting', 'WebRTC — Connecting...' + (retryCount > 0 ? ' (retry ' + retryCount + '/' + maxRetries + ')' : ''));
+        webrtcActive = true;
+
+        pc = new RTCPeerConnection(null);
+
+        // Add recvonly transceivers for video and audio
+        pc.addTransceiver('video', { direction: 'recvonly' });
+        pc.addTransceiver('audio', { direction: 'recvonly' });
+
+        pc.createOffer().then(function (offer) {
+          return pc.setLocalDescription(offer);
+        }).then(function () {
+          // POST SDP offer to our proxy
+          return fetch('/api/webrtc?src=live', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/sdp' },
+            body: pc.localDescription.sdp
+          });
+        }).then(function (res) {
+          if (!res.ok) throw new Error('WebRTC signaling failed: ' + res.status);
+          return res.text();
+        }).then(function (answerSdp) {
+          return pc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
+        }).then(function () {
+          setStatus('live', 'WebRTC — Connected');
+        }).catch(function (err) {
+          if (retryCount < maxRetries && (err.message.includes('502') || err.message.includes('503') || err.message.includes('504') || err.message.includes('500'))) {
+            setStatus('waiting', 'WebRTC — Waiting for go2rtc... (retry ' + (retryCount + 1) + '/' + maxRetries + ')');
+            setTimeout(function () {
+              cleanupWebRTC();
+              startWebRTC(retryCount + 1);
+            }, retryDelayMs);
+          } else {
+            setStatus('error', 'WebRTC failed: ' + err.message);
+            webrtcActive = false;
+            cleanupWebRTC();
+          }
+        });
+
+        pc.ontrack = function (event) {
+          if (!webrtcActive) return;
+          video.srcObject = event.streams[0];
+          video.muted = true;
+          video.play().then(function () {
+            video.muted = !anyTileUnmuted();
+            setStatus('live', 'WebRTC — Streaming (Click to Pause)');
+            requestAnimationFrame(renderLoop);
+          }).catch(function (err) {
+            if (err.name !== 'AbortError') {
+              console.warn('WebRTC video play error:', err);
+            }
+            video.muted = true;
+            requestAnimationFrame(renderLoop);
+          });
+        };
+
+        pc.onconnectionstatechange = function () {
+          if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed') {
+            setStatus('waiting', 'WebRTC — Disconnected');
+            webrtcActive = false;
+          }
+        };
+      }
+
+      function cleanupWebRTC() {
+        if (pc) {
+          pc.close();
+          pc = null;
+        }
+        webrtcActive = false;
+        video.srcObject = null;
+      }
+
+      function renderLoop() {
+        if (!webrtcActive) return;
+        if (video.readyState >= video.HAVE_CURRENT_DATA && video.videoHeight > 0) {
+          for (var i = 0; i < 3; i++) {
+            var tileH = video.videoHeight / 3;
+            var srcY = Math.round(i * tileH);
+            var srcH = Math.max(1, Math.round(tileH));
+            tiles[i].ctx.drawImage(
+              video,
+              0, srcY, video.videoWidth, srcH,
+              0, 0, tiles[i].canvas.width, tiles[i].canvas.height
+            );
+          }
+          setDims(video.videoWidth + 'x' + video.videoHeight);
+        }
+        requestAnimationFrame(renderLoop);
+      }
+
+      // ========================
+      // Controls wiring
+      // ========================
+      document.getElementById('playBtn').addEventListener('click', function (ev) {
+        if (webrtcActive) {
+          cleanupWebRTC();
+          ev.target.textContent = 'Play';
+          setStatus('waiting', 'WebRTC — Paused');
+        } else {
+          startWebRTC();
+          ev.target.textContent = 'Pause';
+        }
+      });
+
+      document.getElementById('openWebRTCBtn').addEventListener('click', function () {
+        // Use relative path to go2rtc proxy (avoids mixed content on HTTPS)
+        var url = '/go2rtc/stream.html?src=live';
+        window.open(url, '_blank');
+      });
+
+      document.getElementById('recordingsBtn').addEventListener('click', function () {
+        window.location.href = '/recordings';
+      });
+
+      document.getElementById('reloadBtn').addEventListener('click', function () {
+        cleanupWebRTC();
+        setTimeout(function () {
+          startWebRTC();
+          document.getElementById('playBtn').textContent = 'Pause';
+        }, 500);
+      });
+
+      document.querySelectorAll('.snapBtn').forEach(function (b) {
+        b.addEventListener('click', function () { saveSnapshot(parseInt(b.dataset.snap, 10)); });
+      });
+      document.getElementById('snapAllBtn').addEventListener('click', function () {
+        [0, 1, 2].forEach(function (i) { setTimeout(function () { saveSnapshot(i); }, i * 350); });
+      });
+
+      // ========================
+      // Service status polling
+      // ========================
+      function pollServiceStatus() {
+        fetch('/api/status')
+          .then(function (r) { return r.json(); })
+          .then(function (data) {
+            updateServiceStatusDisplay(data.services);
+          })
+          .catch(function () { });
+        setTimeout(pollServiceStatus, 5000);
+      }
+
+      function updateServiceStatusDisplay(services) {
+        var headerContainer = document.getElementById('headerServiceStatus');
+        var panelContainer = document.getElementById('servicePanel');
+
+        if (!services) return;
+
+        var serviceList = [
+          { key: 'mkvRecorder', label: 'MKV Recorder' },
+          { key: 'webSocket', label: 'WebSocket' },
+          { key: 'hlsFallback', label: 'HLS Fallback' },
+          { key: 'rtsp', label: 'RTSP' },
+          { key: 'retention', label: 'Retention' }
+        ];
+
+        var headerHtml = '';
+        var panelHtml = '';
+
+        serviceList.forEach(function (svc) {
+          var s = services[svc.key];
+          if (!s) return;
+
+          var running = s.running === true;
+          var starting = s.running === 'starting';
+          var stopped = s.running === false;
+          var notConfigured = s.running === null || s.running === undefined;
+
+          var dotClass = 'service-dot';
+          if (notConfigured) dotClass += ' not-configured';
+          else if (running) dotClass += ' running';
+          else if (starting) dotClass += ' starting';
+          else dotClass += ' stopped';
+
+          headerHtml += '<span class="service-item"><span class="' + dotClass + '"></span>' + svc.label + '</span>';
+
+          var statusText = 'Stopped';
+          if (notConfigured) statusText = 'Not Configured';
+          else if (running) {
+            if (svc.key === 'mkvRecorder' && s.recording === true) statusText = 'Recording';
+            else statusText = 'Running';
+          }
+          else if (starting) statusText = 'Starting';
+
+          var statusColor = running ? (svc.key === 'mkvRecorder' && s.recording === true ? 'ef4444' : '22c55e') : starting ? 'eab308' : '64748b';
+
+          panelHtml += '<div class="service-row"><span class="' + dotClass + '"></span><span>' + svc.label + '</span><span style="margin-left:auto;color:#' + statusColor + '">' + statusText + '</span></div>';
+        });
+
+        if (headerContainer) headerContainer.innerHTML = headerHtml;
+        if (panelContainer) panelContainer.innerHTML = panelHtml;
+
+        // Sync record button state with server
+        var recorderSvc = services.mkvRecorder;
+        if (recorderSvc) {
+          isRecorderEnabled = recorderSvc.running === true;
+          isRecording = recorderSvc.recording === true;
+          if (recordBtn) {
+            recordBtn.disabled = !isRecorderEnabled;
+            if (isRecorderEnabled) {
+              updateRecordButton(isRecording);
+            }
+          }
+        }
+      }
+
+      // Initial status fetch on page load
+      function fetchInitialStatus() {
+        fetch('/api/status')
+          .then(function (r) { return r.json(); })
+          .then(function (data) {
+            updateServiceStatusDisplay(data.services);
+            
+            // Check enableRecording flag from config to show "Starting Recording..." state
+            if (data.services && data.services.mkvRecorder) {
+              var recorder = data.services.mkvRecorder;
+              if (!recorder.recording && recorder.running) {
+                // Recorder is enabled but not recording yet - check config for enableRecording
+                fetch('/api/config')
+                  .then(function (r) { return r.json(); })
+                  .then(function (config) {
+                    if (config.nvr && config.nvr.enableRecording === true) {
+                      showRecordStatus('Starting Recording...', '#1a4d2e', '#22c55e', '#86efac');
+                      // Poll until recording starts
+                      waitForRecordingStart();
+                    }
+                  })
+                  .catch(function () { });
+              }
+            }
+          })
+          .catch(function () { });
+      }
+
+      function waitForRecordingStart() {
+        fetch('/api/status')
+          .then(function (r) { return r.json(); })
+          .then(function (data) {
+            if (data.services && data.services.mkvRecorder && data.services.mkvRecorder.recording === true) {
+              updateRecordButton(true);
+            } else {
+              setTimeout(waitForRecordingStart, 1000);
+            }
+          })
+          .catch(function () {
+            setTimeout(waitForRecordingStart, 1000);
+          });
+      }
+
+      fetchInitialStatus();
+      pollServiceStatus();
+
+      // Auto-start WebRTC stream on page load
+      startWebRTC();
+
+      // ========================
+      // Recording toggle
+      // ========================
+      var recordBtn = document.getElementById('recordBtn');
+      var isRecording = false;
+      var isRecorderEnabled = false;
+
+      function updateRecordButton(recording) {
+        if (!recordBtn) return;
+        isRecording = recording;
+        if (recording) {
+          recordBtn.textContent = 'Stop Record';
+          recordBtn.style.background = '#7f3535';
+          recordBtn.style.borderColor = '#ef4444';
+          recordBtn.style.color = '#f3c1c1';
+        } else {
+          recordBtn.textContent = 'Record';
+          recordBtn.style.background = '';
+          recordBtn.style.borderColor = '';
+          recordBtn.style.color = '';
+        }
+      }
+
+      function showRecordStatus(text, bg, border, color) {
+        if (!recordBtn) return;
+        recordBtn.textContent = text;
+        recordBtn.style.background = bg || '#444';
+        recordBtn.style.borderColor = border || '#666';
+        recordBtn.style.color = color || '#ccc';
+      }
+
+      if (recordBtn) {
+        recordBtn.addEventListener('click', function () {
+          var action = isRecording ? '{"action":"stop"}' : '{"action":"start"}';
+          var goingToStart = !isRecording;
+
+          if (goingToStart) {
+            showRecordStatus('Starting Recording...', '#1a4d2e', '#22c55e', '#86efac');
+          } else {
+            showRecordStatus('Stopping Recording...', '#4d1a1a', '#ef4444', '#fca5a5');
+          }
+
+          fetch('/api/recording', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: action
+          }).then(function (r) { return r.json(); })
+            .then(function (data) {
+              updateRecordButton(data.recording);
+            })
+            .catch(function () {
+              showRecordStatus(isRecording ? 'Stop Record' : 'Record', '', '', '');
+            });
+        });
+      }
+    })();
+  </script>
+</body>
+
+</html>

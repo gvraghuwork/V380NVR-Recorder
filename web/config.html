@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>V380NVR &mdash; Configuration</title>
+<link rel="icon" type="image/svg+xml" href="/Lens3Camera.svg">
+<style>
+  :root { color-scheme: dark; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:#0b0e13; color:#e6edf3; }
+  .container { max-width:640px; margin:2rem auto; padding:0 1rem; }
+  h1 { font-size:1.25rem; margin:0 0 1.5rem; font-weight:600; }
+  fieldset { border:1px solid #263244; border-radius:.6rem; padding:1rem; margin-bottom:1rem; }
+  legend { font-size:.85rem; font-weight:600; color:#9fb0c3; padding:0 .5rem; }
+  .field { margin-bottom:.75rem; }
+  .field:last-child { margin-bottom:0; }
+  label { display:block; font-size:.8rem; color:#9fb0c3; margin-bottom:.25rem; }
+  input, select { width:100%; box-sizing:border-box; padding:.5rem .6rem; font-size:.85rem; background:#1e293b; border:1px solid #334155; border-radius:.4rem; color:#e6edf3; }
+  input:focus, select:focus { outline:none; border-color:#38bdf8; }
+  input[required]:invalid { border-color:#ef4444; }
+  input[type=number] { -moz-appearance:textfield; }
+  input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance:none; }
+  .checkbox-field { display:flex; align-items:center; gap:.5rem; margin-bottom:.75rem; }
+  .checkbox-field input[type=checkbox] { width:auto; }
+  .checkbox-field label { margin:0; cursor:pointer; }
+  .button-row { display:flex; flex-wrap:wrap; gap:.5rem; margin-top:.5rem; }
+  .button-row button { flex:1; min-width:120px; padding:.65rem; font-size:.9rem; font-weight:600; background:#2563eb; color:#fff; border:none; border-radius:.4rem; cursor:pointer; }
+  .button-row button:hover { background:#1d4ed8; }
+  .message { padding:.75rem; border-radius:.4rem; margin-bottom:1rem; font-size:.85rem; display:none; }
+  .message.success { display:block; background:#064e3b; border:1px solid #059669; color:#6ee7b7; }
+  .message.error { display:block; background:#7f1d1d; border:1px solid #dc2626; color:#fca5a5; }
+  .hint { font-size:.72rem; color:#7d8ea3; margin-top:.15rem; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>V380NVR-Recorder Configuration</h1>
+  <div id="message" class="message"></div>
+  <form id="configForm" autocomplete="off">
+    <fieldset>
+      <legend>Camera</legend>
+      <div class="field">
+        <label for="cameraId">Camera ID *</label>
+        <input type="number" id="cameraId" name="id" required min="0" placeholder="e.g. 12345678">
+        <div class="hint">The unique device ID of your V380 camera</div>
+      </div>
+      <div class="field">
+        <label for="cameraIp">IP Address *</label>
+        <input type="text" id="cameraIp" name="ip" required placeholder="e.g. 192.168.1.100">
+        <div class="hint">Required for LAN mode</div>
+      </div>
+      <div class="field">
+        <label for="cameraPort">Port</label>
+        <input type="number" id="cameraPort" name="port" value="8800" min="1" max="65535">
+      </div>
+      <div class="field">
+        <label for="cameraUsername">Username</label>
+        <input type="text" id="cameraUsername" name="username" value="admin">
+      </div>
+      <div class="field">
+        <label for="cameraPassword">Password *</label>
+        <input type="password" id="cameraPassword" name="password" required>
+      </div>
+      <div class="field">
+        <label for="sourceMode">Source Mode</label>
+        <select id="sourceMode" name="source">
+          <option value="lan" selected>LAN (direct connection)</option>
+          <option value="cloud">Cloud (via relay server)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="streamQuality">Stream Quality</label>
+        <select id="streamQuality" name="quality">
+          <option value="hd" selected>HD (higher quality)</option>
+          <option value="sd">SD (lower bandwidth)</option>
+        </select>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Stream</legend>
+      <div class="field">
+        <label for="rtspPort">RTSP Port</label>
+        <input type="number" id="rtspPort" name="rtspPort" value="8554" min="1" max="65535">
+      </div>
+      <div class="field">
+        <label for="httpPort">HTTP Port</label>
+        <input type="number" id="httpPort" name="httpPort" value="8080" min="1" max="65535">
+      </div>
+      <div class="checkbox-field">
+        <input type="checkbox" id="debugLogging" name="debugLogging">
+        <label for="debugLogging">Enable debug logging</label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Recording</legend>
+      <div class="field">
+        <label for="segmentSeconds">Recording Segment Length (seconds)</label>
+        <input type="number" id="segmentSeconds" name="segmentSeconds" value="180" min="30" max="3600">
+        <div class="hint">Length of each MKV recording segment (30-3600 seconds, default 180)</div>
+      </div>
+      <div class="field">
+        <label for="storageLocation">Storage Location (optional)</label>
+        <input type="text" id="storageLocation" name="storageLocation" placeholder="e.g. ./recordings or /mnt/usb/recordings">
+        <div class="hint">Directory for MKV recordings. Leave empty to disable recording (live streaming only).</div>
+      </div>
+      <div class="field">
+        <label for="retentionDays">Retention Days</label>
+        <input type="number" id="retentionDays" name="retentionDays" value="7" min="0">
+        <div class="hint">0 = no age limit</div>
+      </div>
+      <div class="field">
+        <label for="minDiskSpaceGb">Minimum Disk Space (GB)</label>
+        <input type="number" id="minDiskSpaceGb" name="minDiskSpaceGb" value="10" min="0" step="0.1">
+      </div>
+    </fieldset>
+
+    <div class="button-row">
+      <button type="submit">Save &amp; Restart</button>
+      <button type="button" id="liveViewBtn">Live View</button>
+      <button type="button" id="recordingsBtn">Recordings</button>
+    </div>
+  </form>
+</div>
+
+<script>
+(function() {
+  var form = document.getElementById('configForm');
+  var msg = document.getElementById('message');
+
+  function loadConfig() {
+    fetch('/api/config')
+      .then(function(resp) { return resp.json(); })
+      .then(function(cfg) {
+        if (!cfg) return;
+        var cam = cfg.camera || {};
+        var stream = cfg.stream || {};
+        var nvr = cfg.nvr || {};
+
+        if (cam.id) document.getElementById('cameraId').value = cam.id;
+        if (cam.ip) document.getElementById('cameraIp').value = cam.ip;
+        if (cam.port) document.getElementById('cameraPort').value = cam.port;
+        if (cam.username) document.getElementById('cameraUsername').value = cam.username;
+        if (cam.password) document.getElementById('cameraPassword').value = cam.password;
+        if (cam.source) document.getElementById('sourceMode').value = cam.source;
+        if (cam.quality) document.getElementById('streamQuality').value = cam.quality;
+
+        if (stream.rtspPort) document.getElementById('rtspPort').value = stream.rtspPort;
+        if (stream.httpPort) document.getElementById('httpPort').value = stream.httpPort;
+        if (stream.debugLogging !== undefined) document.getElementById('debugLogging').checked = stream.debugLogging;
+
+        if (nvr.retentionDays !== undefined) document.getElementById('retentionDays').value = nvr.retentionDays;
+        if (nvr.storageLocation) document.getElementById('storageLocation').value = nvr.storageLocation;
+        if (nvr.minDiskSpaceGb !== undefined) document.getElementById('minDiskSpaceGb').value = nvr.minDiskSpaceGb;
+      })
+      .catch(function() {});
+  }
+
+  loadConfig();
+
+  function showRestartConfirm() {
+    var overlay = document.createElement('div');
+    overlay.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.7);display:flex;align-items:center;justify-content:center;z-index:1000;';
+    var box = document.createElement('div');
+    box.style.cssText = 'background:#1e293b;padding:2rem;border-radius:.6rem;border:1px solid #334155;max-width:400px;text-align:center;';
+    box.innerHTML = '<h3 style="margin:0 0 1rem;color:#e6edf3;">Restart Server?</h3><p style="margin:0 0 1.5rem;color:#9fb0c3;">Configuration saved. The server needs to restart to apply changes.</p><div style="display:flex;gap:.5rem;justify-content:center;"><button id="yesBtn" style="padding:.6rem 1.5rem;font-size:.9rem;font-weight:600;background:#2563eb;color:#fff;border:none;border-radius:.4rem;cursor:pointer;">Yes</button><button id="noBtn" style="padding:.6rem 1.5rem;font-size:.9rem;font-weight:600;background:#334155;color:#e6edf3;border:1px solid #475569;border-radius:.4rem;cursor:pointer;">No</button></div>';
+    overlay.appendChild(box);
+    document.body.appendChild(overlay);
+
+    document.getElementById('yesBtn').addEventListener('click', function() {
+      document.body.removeChild(overlay);
+      showRestartTimer();
+    });
+
+    document.getElementById('noBtn').addEventListener('click', function() {
+      document.body.removeChild(overlay);
+    });
+
+    overlay.addEventListener('click', function(e) {
+      if (e.target === overlay) {
+        document.body.removeChild(overlay);
+      }
+    });
+  }
+
+  function showRestartTimer() {
+    var overlay = document.createElement('div');
+    overlay.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.7);display:flex;align-items:center;justify-content:center;z-index:1000;';
+    var box = document.createElement('div');
+    box.style.cssText = 'background:#1e293b;padding:2rem;border-radius:.6rem;border:1px solid #334155;max-width:400px;text-align:center;';
+    box.innerHTML = '<h3 style="margin:0 0 1rem;color:#e6edf3;">Restarting...</h3><p style="margin:0 0 1.5rem;color:#9fb0c3;">The server is restarting. You will be redirected shortly.</p><div id="countdown" style="font-size:2rem;font-weight:600;color:#38bdf8;margin-bottom:1rem;">20</div><div id="progressBar" style="width:100%;height:6px;background:#334155;border-radius:3px;overflow:hidden;margin-bottom:1.5rem;"><div id="progressFill" style="width:100%;height:100%;background:#38bdf8;transition:width 1s linear;"></div></div><button id="goBtn" style="padding:.6rem 1.5rem;font-size:.9rem;font-weight:600;background:#2563eb;color:#fff;border:none;border-radius:.4rem;cursor:pointer;">Go</button>';
+    overlay.appendChild(box);
+    document.body.appendChild(overlay);
+
+    var seconds = 20;
+    var countdownEl = document.getElementById('countdown');
+    var progressFill = document.getElementById('progressFill');
+    var timer = setInterval(function() {
+      seconds--;
+      countdownEl.textContent = seconds;
+      progressFill.style.width = (seconds / 20 * 100) + '%';
+      if (seconds <= 0) {
+        clearInterval(timer);
+        document.body.removeChild(overlay);
+        window.location.href = '/';
+      }
+    }, 1000);
+
+    document.getElementById('goBtn').addEventListener('click', function() {
+      clearInterval(timer);
+      document.body.removeChild(overlay);
+      window.location.href = '/';
+    });
+  }
+
+  document.getElementById('liveViewBtn').addEventListener('click', function() {
+    window.location.href = '/';
+  });
+
+  document.getElementById('recordingsBtn').addEventListener('click', function() {
+    window.location.href = '/recordings';
+  });
+
+  form.addEventListener('submit', function(e) {
+    e.preventDefault();
+    msg.className = 'message';
+    msg.style.display = 'none';
+
+    var sourceMode = document.getElementById('sourceMode').value;
+    var cameraIp = document.getElementById('cameraIp');
+
+    if (sourceMode === 'lan' && !cameraIp.value.trim()) {
+      cameraIp.classList.add('bad');
+      msg.className = 'message error';
+      msg.textContent = 'IP address is required for LAN mode.';
+      msg.style.display = 'block';
+      return;
+    }
+
+    // Fetch current config first, then merge with form values
+    fetch('/api/config')
+      .then(function(resp) { return resp.json(); })
+      .then(function(currentConfig) {
+        var config = currentConfig || {};
+        
+        config.camera = config.camera || {};
+        config.camera.id = parseInt(document.getElementById('cameraId').value, 10) || 0;
+        config.camera.ip = cameraIp.value.trim();
+        config.camera.port = parseInt(document.getElementById('cameraPort').value, 10) || 8800;
+        config.camera.username = document.getElementById('cameraUsername').value;
+        config.camera.password = document.getElementById('cameraPassword').value;
+        config.camera.source = sourceMode;
+        config.camera.quality = document.getElementById('streamQuality').value;
+
+        config.stream = config.stream || {};
+        config.stream.rtspPort = parseInt(document.getElementById('rtspPort').value, 10) || 8554;
+        config.stream.httpPort = parseInt(document.getElementById('httpPort').value, 10) || 8080;
+        config.stream.debugLogging = document.getElementById('debugLogging').checked;
+
+        config.nvr = config.nvr || {};
+        config.nvr.retentionDays = parseInt(document.getElementById('retentionDays').value, 10) || 7;
+        config.nvr.storageLocation = document.getElementById('storageLocation').value.trim();
+        config.nvr.minDiskSpaceGb = parseFloat(document.getElementById('minDiskSpaceGb').value) || 10;
+        // Preserve existing enableRecording flag (not in form)
+
+        return fetch('/api/config', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(config)
+        });
+      })
+      .then(function(resp) { return resp.json().then(function(d) { if (!resp.ok) throw new Error(d.error || 'Failed'); return d; }); })
+      .then(function() {
+        showRestartConfirm();
+      })
+      .catch(function(err) {
+        msg.className = 'message error';
+        msg.textContent = 'Error: ' + err.message;
+        msg.style.display = 'block';
+      });
+  });
+})();
+</script>
+</body>
+</html>
